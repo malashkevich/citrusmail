@@ -53,7 +53,7 @@ export interface AccountSettings {
   username?: string
   /** Empty for a mailbox signed in with OAuth (see `oauth`) */
   password: string
-  /** Set when the provider only takes OAuth (Microsoft 365, Outlook.com): the tokens, kept fresh by requireAccount() */
+  /** Set for a mailbox signed in with Microsoft or Google: the tokens, kept fresh by requireAccount() */
   oauth?: OAuthTokens
   incoming: IncomingSettings
   /** With JMAP, only used when the JMAP server can't send mail itself */
@@ -70,8 +70,11 @@ export interface AccountSettings {
   carddav?: string
 }
 
+/** Providers people can sign in with instead of a password (server/utils/oauth.ts) */
+export type OAuthProvider = 'microsoft' | 'google'
+
 export interface OAuthTokens {
-  provider: 'microsoft'
+  provider: OAuthProvider
   accessToken: string
   refreshToken: string
   /** When accessToken stops working, ms since epoch */
@@ -82,8 +85,8 @@ export interface OAuthTokens {
 
 /** What discovery found for an address, before a password is involved */
 export interface DiscoveryResult {
-  /** The provider takes no password: sign in goes through this OAuth provider */
-  oauth?: 'microsoft'
+  /** Sign in goes through this OAuth provider: Microsoft always, Google when this server is set up for it */
+  oauth?: OAuthProvider
   /** Whether this server is set up for that (a client id in the environment) */
   oauthReady?: boolean
   provider?: string

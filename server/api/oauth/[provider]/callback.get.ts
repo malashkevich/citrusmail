@@ -1,6 +1,6 @@
 import { defineEventHandler, getValidatedQuery, sendRedirect } from 'nuxt/server'
 import { z } from 'zod'
-import { oauthAttempt, oauthRedirectUri } from './index.get'
+import { oauthAttempt, oauthRedirectUri, routeProvider } from './index.get'
 
 const querySchema = z.object({
   code: z.string().max(4096).optional(),
@@ -15,23 +15,25 @@ function failed(event: Parameters<typeof sendRedirect>[0], message: string, add?
   return sendRedirect(event, `/login?${query}`, 302)
 }
 
-// Microsoft sends the browser here with a code. The code becomes tokens, the
+// Microsoft or Google sends the browser here with a code. The code becomes tokens, the
 // tokens are tried on the mail servers, and the mailbox joins the session
 // exactly as a password sign-in would
 export default defineEventHandler(async (event) => {
   rateLimit(event, 'login', 10)
+  const provider = routeProvider(event)
+  const { name, imap, smtp, caldav, carddav } = oauthProvider(provider)
   const query = await getValidatedQuery(event, querySchema)
   const attempt = await oauthAttempt(event)
-  const { state, verifier, add, email: typed } = attempt.data
+  const { provider: started, state, verifier, add, email: typed } = attempt.data
   await attempt.clear()
 
-  if (query.error) return failed(event, query.error === 'access_denied' ? 'Microsoft sign-in was cancelled.' : `Microsoft said: ${query.error_description?.split('\n')[0] ?? query.error}`, add)
-  if (!query.code || !state || !verifier || query.state !== state) return failed(event, 'The sign-in attempt expired. Please try again.', add)
+  if (query.error) return failed(event, query.error === 'access_denied' ? `${name} sign-in was cancelled.` : `${name} said: ${query.error_description?.split('\n')[0] ?? query.error}`, add)
+  if (!query.code || !state || !verifier || query.state !== state || started !== provider) return failed(event, 'The sign-in attempt expired. Please try again.', add)
 
   let email: string
   let oauth: OAuthTokens
   try {
-    ({ email, oauth } = await microsoftExchange(query.code, verifier, oauthRedirectUri(event)))
+    ({ email, oauth } = await oauthExchange(provider, query.code, verifier, oauthRedirectUri(event, provider)))
   } catch (error) {
     return failed(event, (error as Error).message, add)
   }
@@ -42,23 +44,23 @@ export default defineEventHandler(async (event) => {
     return failed(event, (error as { message: string }).message, add)
   }
 
-  // The servers come from the environment when it pins them, else Microsoft's own
+  // The servers come from the environment when it pins them, else the provider's own
   const config = mailConfig()
   const account: AccountSettings = {
     email,
     username: email,
     password: '',
     oauth,
-    incoming: config.incoming ?? MICROSOFT_IMAP,
-    outgoing: config.outgoing ?? MICROSOFT_SMTP,
-    caldav: config.caldav,
-    carddav: config.carddav
+    incoming: config.incoming ?? imap,
+    outgoing: config.outgoing ?? smtp,
+    caldav: config.caldav ?? caldav,
+    carddav: config.carddav ?? carddav
   }
   try {
     await verifyAccount(account)
   } catch (error) {
-    const message = (error as { message?: string }).message ?? 'The mail servers refused the Microsoft sign-in.'
-    return failed(event, typed && typed !== email ? `Microsoft signed in ${email}, not ${typed}. ${message}` : message, add)
+    const message = (error as { message?: string }).message ?? `The mail servers refused the ${name} sign-in.`
+    return failed(event, typed && typed !== email ? `${name} signed in ${email}, not ${typed}. ${message}` : message, add)
   }
 
   const existing = add ? await sessionAccounts(event) : []

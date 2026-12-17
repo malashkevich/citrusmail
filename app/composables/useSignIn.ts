@@ -38,13 +38,13 @@ export function useSignIn() {
   const advancedOpen = ref(false)
   // Fields the person changed by hand are never overwritten by discovery
   const touched = ref(false)
-  // Sign in with Microsoft comes back here with what went wrong, if anything
+  // Sign in with Microsoft or Google comes back here with what went wrong, if anything
   const error = ref(typeof route.query.error === 'string' ? route.query.error : '')
   const submitting = ref(false)
 
   /** The provider that takes no password, once discovery has said so */
   const oauth = computed(() => discovery.value?.oauth)
-  /** Where the Sign in with Microsoft button goes: the server starts the flow */
+  /** Where the Sign in with Microsoft or Google button goes: the server starts the flow */
   const oauthUrl = computed(() => {
     const query = new URLSearchParams({ ...(isEmail(form.email) ? { email: form.email.trim() } : {}), ...(adding.value ? { add: '1' } : {}) })
     return `/api/oauth/${oauth.value}?${query}`

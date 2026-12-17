@@ -122,7 +122,10 @@ async function connect(account: AccountSettings, kind: Kind, serverUrl: string):
   const client = new DAVClient({
     serverUrl,
     credentials: { username: account.username || account.email, password: account.password },
-    authMethod: 'Basic',
+    // A mailbox signed in with Google: its CalDAV and CardDAV take the OAuth token, never a password
+    ...(account.oauth
+      ? { authMethod: 'Custom' as const, authFunction: async () => ({ authorization: `Bearer ${account.oauth!.accessToken}` }) }
+      : { authMethod: 'Basic' as const }),
     defaultAccountType: kind,
     fetch: timedFetch
   })
@@ -155,7 +158,7 @@ async function useDav<T extends { url: string }>(account: AccountSettings, kind:
   }
 
   const username = account.username || account.email
-  const key = [kind, serverUrl, username, createHash('sha256').update(account.password).digest('base64url')].join('\n')
+  const key = [kind, serverUrl, username, createHash('sha256').update(account.oauth?.accessToken ?? account.password).digest('base64url')].join('\n')
   const now = Date.now()
   prune(now)
 

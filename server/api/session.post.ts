@@ -92,7 +92,8 @@ export default defineEventHandler(async (event): Promise<SessionAccount> => {
 
   // A provider that takes no password says so before the servers are even tried
   if (found?.oauth && !custom) {
-    throw createError({ status: 400, message: found.oauthReady ? 'This mailbox signs in with Microsoft. Use the Sign in with Microsoft button.' : 'Microsoft no longer accepts passwords from mail apps, and this copy isn’t set up for Sign in with Microsoft yet. Whoever runs it needs to add a Microsoft app id (see the README).', data: { auth: true } })
+    const name = oauthProvider(found.oauth).name
+    throw createError({ status: 400, message: found.oauthReady ? `This mailbox signs in with ${name}. Use the Sign in with ${name} button.` : 'Microsoft no longer accepts passwords from mail apps, and this copy isn’t set up for Sign in with Microsoft yet. Whoever runs it needs to add a Microsoft app id (see the README).', data: { auth: true } })
   }
 
   let account: AccountSettings | undefined

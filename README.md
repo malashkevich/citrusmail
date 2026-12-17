@@ -90,6 +90,25 @@ NUXT_OAUTH_MICROSOFT_TENANT=common    # or your tenant id to allow one organizat
 
 The sign-in page then shows **Sign in with Microsoft** for those addresses. The tokens live in the same encrypted cookie a password would, and are renewed on their own; after 90 days without use Microsoft asks to sign in again. Microsoft offers no CalDAV or CardDAV, so those mailboxes are mail only. In the desktop app, put the client id in the brand folder's `app.env`.
 
+## Sign in with Google
+
+Gmail and Google Workspace still take an [app password](https://myaccount.google.com/apppasswords), but with a Google client set up the sign-in page shows **Sign in with Google** instead, and calendars and contacts work too (Google's CalDAV and CardDAV only take OAuth). Workspace domains are recognised by their MX records. Once, in the [Google Cloud console](https://console.cloud.google.com):
+
+1. **APIs & Services → Library**: enable the **CalDAV API** and the **Google Contacts CardDAV API** (Gmail's IMAP and SMTP need nothing enabled).
+2. **Google Auth Platform → Audience**: *External*, so personal Gmail and any Workspace account can sign in (*Internal* allows only your own Workspace organization). Then **Publish app**: in *Testing*, Google ends every sign-in after 7 days. Unverified, Google shows a warning screen once per account and allows up to 100 accounts, which is plenty for your own copy.
+3. **Data Access → Add or remove scopes**: `https://mail.google.com/`, `.../auth/calendar` and `.../auth/carddav`, plus `openid`, `email` and `profile`.
+4. **Clients → Create client**:
+   - For a hosted copy or `pnpm dev`: *Web application*, with the redirect URIs `https://your-host/api/oauth/google/callback` and `http://localhost:3000/api/oauth/google/callback`.
+   - For the desktop app: *Desktop app*. Google accepts its loopback address (`http://127.0.0.1:51730/api/oauth/google/callback`) without listing it.
+5. Copy both values and set them:
+
+```bash
+NUXT_OAUTH_GOOGLE_CLIENT_ID=0000000000-xxxxxxxx.apps.googleusercontent.com
+NUXT_OAUTH_GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx   # required by Google, even for the desktop app
+```
+
+A Workspace admin can block apps Google hasn't verified, or switch IMAP off for the domain: then they need to allow the client id under **Security → Access and data control → API controls**. Without the variables, Gmail signs in with an app password as before. Opening **Server settings** on the sign-in page also lets you type an app password instead.
+
 ## JMAP
 
 [JMAP](https://jmap.io) (RFC 8620 and RFC 8621) is a newer mail protocol over HTTPS and JSON. When CitrusMail finds a JMAP server for your address (at `/.well-known/jmap` on the domain or its mail host, or a `_jmap._tcp` SRV record), it signs in over JMAP with just your email and password, and falls back to IMAP if JMAP doesn't take them. The sign-in page says so, with a link to use IMAP instead.

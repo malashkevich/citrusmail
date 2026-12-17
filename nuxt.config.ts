@@ -42,9 +42,12 @@ export default defineNuxtConfig({
     // track their opens (Settings → Tracking). Empty, the default, leaves it off
     faiveloUrl: '',
     // Sign in with Microsoft (NUXT_OAUTH_MICROSOFT_CLIENT_ID, _CLIENT_SECRET, _TENANT):
-    // Microsoft 365 and Outlook.com mailboxes only accept OAuth, see README
+    // Microsoft 365 and Outlook.com mailboxes only accept OAuth, see README.
+    // Sign in with Google (NUXT_OAUTH_GOOGLE_CLIENT_ID, _CLIENT_SECRET): Gmail and
+    // Google Workspace without an app password, when both are set
     oauth: {
-      microsoft: { clientId: '', clientSecret: '', tenant: 'common' }
+      microsoft: { clientId: '', clientSecret: '', tenant: 'common' },
+      google: { clientId: '', clientSecret: '' }
     },
     mail: {
       imap: { host: '', port: 0, security: '' },
@@ -143,8 +146,8 @@ export default defineNuxtConfig({
   icon: {
     clientBundle: {
       scan: true,
-      // Named in app/utils/ai-logos.ts, which the scan doesn't read
-      icons: ['simple-icons:claude', 'simple-icons:openai', 'simple-icons:googlegemini', 'simple-icons:x', 'simple-icons:perplexity']
+      // Named in app/utils/ai-logos.ts and the sign-in button, which the scan doesn't read
+      icons: ['simple-icons:claude', 'simple-icons:openai', 'simple-icons:googlegemini', 'simple-icons:x', 'simple-icons:perplexity', 'simple-icons:google', 'simple-icons:microsoft']
     }
   }
 })

@@ -6,10 +6,13 @@ const props = defineProps<{
 
 const { form, adding, locked, discovery, discovering, advancedOpen, touched, error, submitting, submit, oauth, oauthUrl, chooseJmap } = props.signIn
 
-// A Microsoft mailbox takes no password: the button hands over to Microsoft,
-// unless the person opened the server settings to use their own servers
+// A Microsoft mailbox takes no password, and a Gmail one needs none when this
+// server is set up for Google: the button hands over to the provider, unless
+// the person opened the server settings to use their own servers
 const viaOauth = computed(() => !!oauth.value && !advancedOpen.value && !touched.value)
 const oauthReady = computed(() => viaOauth.value && !!discovery.value?.oauthReady)
+const oauthName = computed(() => oauth.value === 'google' ? 'Google' : 'Microsoft')
+const oauthIcon = computed(() => oauth.value === 'google' ? 'i-simple-icons-google' : 'i-simple-icons-microsoft')
 
 const leadingIcon = computed(() => discovering.value ? 'i-lucide-loader-circle' : discovery.value?.icon ?? 'i-lucide-at-sign')
 </script>
@@ -68,8 +71,8 @@ const leadingIcon = computed(() => discovering.value ? 'i-lucide-loader-circle' 
 
       <UButton
         v-if="oauthReady"
-        :label="adding ? 'Add with Microsoft' : 'Sign in with Microsoft'"
-        icon="i-simple-icons-microsoft"
+        :label="adding ? `Add with ${oauthName}` : `Sign in with ${oauthName}`"
+        :icon="oauthIcon"
         size="xl"
         block
         class="mt-1"

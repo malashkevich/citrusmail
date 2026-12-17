@@ -56,10 +56,13 @@ const isOurs = (url) => {
   }
 }
 
-// Sign in with Microsoft happens on Microsoft's own pages, in this window,
-// so the cookie that ties the attempt together and the app's header both
-// reach the callback. Anything else still opens in the browser
-const SIGN_IN_HOSTS = ['login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'account.live.com', 'device.login.microsoftonline.com']
+// Sign in with Microsoft or Google happens on the provider's own pages, in
+// this window, so the cookie that ties the attempt together and the app's
+// header both reach the callback. Anything else still opens in the browser
+const SIGN_IN_HOSTS = [
+  'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'account.live.com', 'device.login.microsoftonline.com',
+  'accounts.google.com', 'accounts.youtube.com'
+]
 const isSignIn = (url) => {
   try {
     const { protocol, hostname } = new URL(url)
@@ -68,6 +71,13 @@ const isSignIn = (url) => {
     return false
   }
 }
+
+// Google refuses to sign in inside an embedded browser it recognises
+// (disallowed_useragent), and it recognises Electron by its user agent.
+// Without the Electron and app tokens the window reads as the Chrome it is
+app.userAgentFallback = app.userAgentFallback.split(' ')
+  .filter(token => !/^[\w-]+\/[\d.]+$/.test(token) || /^(Mozilla|AppleWebKit|Chrome|Safari)\//.test(token))
+  .join(' ')
 
 // Before anything asks for userData: each brand keeps its own data folder
 app.setName(appName)

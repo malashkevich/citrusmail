@@ -12,7 +12,7 @@ export async function requireAccount(event: RequestEvent): Promise<AccountSettin
   // An OAuth mailbox: a token about to expire is renewed and the cookie
   // updated with the request's response, so every route sees a working one
   const fresh = await freshAccount(account).catch(() => undefined)
-  if (!fresh) throw createError({ status: 401, message: 'Your Microsoft sign-in has expired. Please sign in again.', data: { auth: true } })
+  if (!fresh) throw createError({ status: 401, message: `Your ${oauthProvider(account.oauth.provider).name} sign-in has expired. Please sign in again.`, data: { auth: true } })
   if (fresh !== account) await saveSessionAccounts(event, [fresh, ...(session.secure?.others ?? [])])
   return fresh
 }
@@ -187,9 +187,13 @@ export async function discoverAccount(email: string): Promise<DiscoveryResult> {
     return { incoming: config.incoming, outgoing: config.outgoing, jmap, caldav: config.caldav ?? onHost.caldav, carddav: config.carddav ?? onHost.carddav, source: 'config' }
   }
   const found = await discover(email)
+  // Gmail and Google Workspace (found by preset, MX or ISPDB, all on imap.gmail.com)
+  // sign in with Google when this server is set up for it, else with an app password
+  const oauth = found.oauth ?? (found.incoming?.host === 'imap.gmail.com' && oauthConfigured('google') ? 'google' : undefined)
   return {
     ...found,
-    oauthReady: found.oauth ? oauthConfigured(found.oauth) : undefined,
+    oauth,
+    oauthReady: oauth ? oauthConfigured(oauth) : undefined,
     incoming: config.incoming ?? found.incoming,
     outgoing: config.outgoing ?? found.outgoing,
     caldav: config.caldav ?? found.caldav,

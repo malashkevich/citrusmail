@@ -27,7 +27,7 @@ const emit = defineEmits<{
       name="i-lucide-check"
       class="size-3.5 text-success"
     />
-    {{ discovery.provider }} found. Microsoft signs you in on its own page, so there’s no password to type here.
+    {{ discovery.provider }} found. {{ discovery.oauth === 'google' ? 'Google' : 'Microsoft' }} signs you in on its own page, so there’s no password to type here.
   </p>
   <UAlert
     v-else-if="discovery?.appPasswordUrl"
