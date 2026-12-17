@@ -2,7 +2,9 @@
 // the ones opened, the reader fetches ahead: the messages around the open one
 // and any you rest the pointer on. Those are fetched with `peek`, which leaves
 // them unread until they're actually opened. A message's content never
-// changes, so a copy stays good; read and flagged live on the list instead
+// changes, so a copy stays good; read and flagged live on the list instead.
+// Messages without remote images are also kept in this browser
+// (offline-store.ts), so after a reload the ones read lately open at once
 
 const KEEP = 60
 /** Fetches ahead at most this many at once, so they never crowd out what you click */
@@ -22,6 +24,7 @@ const _useMessageCache = () => {
   let ahead = 0
 
   const keyOf = (folder: string, id: string, images: boolean) => `${account.value?.email}\0${folder}\0${id}\0${images ? 1 : 0}`
+  const storedKey = messageCacheKey
 
   function keep(key: string, entry: Entry) {
     entries.delete(key)
@@ -33,11 +36,18 @@ const _useMessageCache = () => {
     const key = keyOf(folder, id, images)
     const running = inFlight.get(key)
     if (running) return running
-    const promise = $fetch<MessageDetail>(`/api/messages/${encodeURIComponent(id)}`, {
-      query: { folder, images: images ? 1 : undefined, peek: peek ? 1 : undefined }
-    })
-      .then((message) => {
-        const entry = { message, marked: !peek }
+    const email = account.value?.email
+    const promise = (images ? Promise.resolve(undefined) : readCache<MessageDetail>(email, 'message', storedKey(folder, id)))
+      .then(async (stored) => {
+        // A copy kept from an earlier visit: the server hasn't marked it read this time
+        if (stored) return { message: stored, marked: false }
+        const message = await $fetch<MessageDetail>(`/api/messages/${encodeURIComponent(id)}`, {
+          query: { folder, images: images ? 1 : undefined, peek: peek ? 1 : undefined }
+        })
+        if (!images) writeCache(email, 'message', storedKey(folder, id), message)
+        return { message, marked: !peek }
+      })
+      .then((entry) => {
         keep(key, entry)
         return entry
       })

@@ -23,6 +23,8 @@ const _useMailboxes = () => {
   }
 
   async function signOutOf(email: string) {
+    // What this browser kept of the mailbox goes with it
+    await forgetAccount(email)
     const result = await $fetch<{ signedOut: boolean }>('/api/session/mailbox', { method: 'DELETE', query: { email } })
     if (result.signedOut) {
       await clear()
@@ -34,6 +36,7 @@ const _useMailboxes = () => {
   async function signOutAll() {
     // This browser stops getting pushes for mailboxes it's no longer signed in to
     await usePush().unsubscribe().catch(() => {})
+    await forgetAll()
     await clear()
     await navigateTo('/login')
   }

@@ -11,12 +11,14 @@ const _useContacts = () => {
     immediate: !!account.value?.hasContacts
   })
 
-  const { data: books } = useFetch<ContactBook[]>('/api/books', {
+  const { data: books, status: booksStatus } = useFetch<ContactBook[]>('/api/books', {
     key: 'books',
     default: () => [],
     server: false,
     immediate: !!account.value?.hasContacts
   })
+  usePersistedFetch('contacts', () => '', contacts, status)
+  usePersistedFetch('books', () => '', books, booksStatus)
 
   async function save(contact: Contact) {
     try {

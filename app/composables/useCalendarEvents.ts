@@ -28,12 +28,14 @@ const _useCalendarEvents = () => {
   const { view, range, prevDate, nextDate } = useCalendar()
   const nuxtApp = useNuxtApp()
   const toast = useToast()
+  const { account } = useShell()
 
-  const { data: calendars } = useFetch<Calendar[]>('/api/calendars', {
+  const { data: calendars, status: calendarsStatus } = useFetch<Calendar[]>('/api/calendars', {
     key: 'calendars',
     default: () => [],
     getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
   })
+  usePersistedFetch('calendars', () => '', calendars, calendarsStatus)
 
   const hiddenCalendars = useCookie<string[]>('hidden-calendars', { default: () => [] })
 
@@ -52,6 +54,8 @@ const _useCalendarEvents = () => {
     // A manual refresh means the cache is known to be stale
     getCachedData: (key, nuxtApp, context) => context.cause === 'refresh:manual' ? undefined : nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
   })
+  // After a reload the range shows the events kept in this browser while Google is asked again
+  usePersistedFetch('events', () => eventsKey(range.value), fetchedEvents, status)
 
   // Warm the payload cache for the adjacent ranges so prev/next navigation
   // never waits on the network
@@ -63,6 +67,7 @@ const _useCalendarEvents = () => {
 
     try {
       nuxtApp.payload.data[key] = await $fetch<CalendarEvent[]>('/api/events', { query: eventsQuery(range) })
+      writeCache(account.value?.email, 'events', key, nuxtApp.payload.data[key])
     } catch {
       // Warming is best-effort, navigation will fetch normally
     }
@@ -101,11 +106,23 @@ const _useCalendarEvents = () => {
     chunks.value[key] = []
     pendingRanges.value = { ...pendingRanges.value, [key]: range }
 
+    // The copy kept in this browser shows at once, placeholders only without one
+    const kept = nuxtApp.payload.data[key] ? undefined : await readCache<CalendarEvent[]>(account.value?.email, 'events', key)
+    if (kept && !chunks.value[key]?.length) {
+      chunks.value[key] = kept
+      const { [key]: _shown, ...waiting } = pendingRanges.value
+      pendingRanges.value = waiting
+    }
+
     try {
-      chunks.value[key] = nuxtApp.payload.data[key] ?? await $fetch<CalendarEvent[]>('/api/events', { query: eventsQuery(range) })
+      const fresh = nuxtApp.payload.data[key] ?? await $fetch<CalendarEvent[]>('/api/events', { query: eventsQuery(range) })
+      chunks.value[key] = fresh
+      writeCache(account.value?.email, 'events', key, fresh)
     } catch {
-      const { [key]: _failed, ...rest } = chunks.value
-      chunks.value = rest
+      if (!kept) {
+        const { [key]: _failed, ...rest } = chunks.value
+        chunks.value = rest
+      }
     } finally {
       const { [key]: _pending, ...rest } = pendingRanges.value
       pendingRanges.value = rest

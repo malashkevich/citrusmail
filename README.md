@@ -49,6 +49,8 @@ If a provider needs an app password, the sign-in page says so and links to the p
 
 There is no database. The account settings, including the password, are stored in an encrypted, HTTP-only session cookie in your browser. Nothing is stored on the server.
 
+To open fast after a reload, the browser keeps a copy of what it already fetched (IndexedDB): folders, calendars and their events, contacts and the last 300 messages read. The copy shows at once while the server is asked again, and the server's answer replaces it. Signing out of a mailbox deletes its copy.
+
 ## Run it
 
 ```bash

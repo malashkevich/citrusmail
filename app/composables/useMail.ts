@@ -5,11 +5,12 @@ const _useMail = () => {
   const router = useRouter()
   const toast = useToast()
 
-  const { data: folders, refresh: refreshFolders } = useFetch<Folder[]>('/api/folders', {
+  const { data: folders, status: foldersStatus, refresh: refreshFolders } = useFetch<Folder[]>('/api/folders', {
     key: 'folders',
     default: () => [],
     server: false
   })
+  usePersistedFetch('folders', () => '', folders, foldersStatus)
 
   const folderPath = computed(() => route.path.startsWith('/mail/') ? (route.params.folder as string || 'INBOX') : 'INBOX')
   const folder = computed(() => folders.value.find(item => item.path === folderPath.value))
@@ -323,6 +324,8 @@ const _useMail = () => {
     const restore = takeOut(message)
     try {
       await $fetch(`/api/messages/${encodeURIComponent(message.id)}/move`, { method: 'POST', query: { folder: message.folder }, body: { to } })
+      // It has another id in its new folder, so the copy kept under the old one is no use
+      dropCache(shellAccount.value?.email, 'message', messageCacheKey(message.folder, message.id))
       const target = folders.value.find(item => item.path === to)
       toast.add({ title: MOVE_LABELS[to] ?? `Moved to ${target?.name ?? to}`, icon: 'i-lucide-check' })
     } catch {
@@ -335,6 +338,7 @@ const _useMail = () => {
     const restore = takeOut(message)
     try {
       await $fetch(`/api/messages/${encodeURIComponent(message.id)}`, { method: 'DELETE', query: { folder: message.folder } })
+      dropCache(shellAccount.value?.email, 'message', messageCacheKey(message.folder, message.id))
       toast.add({ title: folder.value?.role === 'trash' ? 'Deleted for good' : 'Moved to Trash', icon: 'i-lucide-trash-2' })
     } catch {
       restore()
