@@ -101,7 +101,12 @@ function quiet(settings: NotificationSettings, timeZone: string) {
 }
 
 async function checkOne(key: string, stored: StoredPush) {
-  const storedAccounts = await unsealValue<AccountSettings[]>(stored.accounts)
+  const storedAccounts = await unsealValue<AccountSettings[]>(stored.accounts).catch(() => undefined)
+  // Sealed with a secret this server no longer has: it can never be read again, so it goes
+  if (!storedAccounts) {
+    await useStorage('citrusmail').removeItem(key)
+    return
+  }
   // OAuth mailboxes: renewed tokens are kept, so the next check doesn't renew again
   const accounts = await Promise.all(storedAccounts.map(account => freshAccount(account).catch(() => account)))
   if (accounts.some((account, i) => account !== storedAccounts[i])) {

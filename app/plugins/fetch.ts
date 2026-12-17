@@ -2,6 +2,8 @@
 // times into it) and a lapsed session sends the viewer back to sign in
 export default defineNuxtPlugin(() => {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  // Taken here, while the app's context is there: the error hook runs outside it
+  const { clear } = useUserSession()
 
   globalThis.$fetch = $fetch.create({
     onRequest({ options }) {
@@ -16,7 +18,11 @@ export default defineNuxtPlugin(() => {
         // No session at all (expired or signed out elsewhere): the mail this
         // browser kept goes too. Other 401s (a mail server refusing the
         // password, one mailbox's OAuth sign-in expiring) keep it
-        if (data?.session === false) await forgetAll()
+        if (data?.session === false) {
+          await forgetAll()
+          // The page still thinks it's signed in: without this, /login would send it straight back
+          await clear().catch(() => {})
+        }
         navigateTo('/login')
       }
       // The server moved a mailbox from JMAP to IMAP (JMAP is down): the app

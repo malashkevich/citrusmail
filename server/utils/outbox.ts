@@ -56,8 +56,9 @@ export async function cancelScheduled(account: AccountSettings, id: string): Pro
   await outbox().removeItem(itemKey(id))
   await updateList(account, entries => entries.filter(entry => entry.id !== id))
   if (!item) return undefined
-  const { message } = await unsealValue<{ message: OutgoingMessage }>(item.sealed)
-  return message
+  // Sealed with a secret this server no longer has (the desktop app made a new one): nothing to hand back
+  const opened = await unsealValue<{ message: OutgoingMessage }>(item.sealed).catch(() => undefined)
+  return opened?.message
 }
 
 /** Moves a waiting (or failed) message to a new time; a failed one gets a fresh set of tries */
