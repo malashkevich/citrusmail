@@ -48,11 +48,10 @@ export default defineEventHandler(async (event): Promise<SessionAccount> => {
   const body = await readValidatedBody(event, bodySchema)
   assertAllowedDomain(body.email)
   // Per address too, so this server can't be used to try many passwords on one
-  // mailbox from many IPs
-  rateLimit(event, 'login-email', 10, 15 * 60_000, body.email)
-  // The login name is what the password is tried against, whatever address is beside it
-  const login = body.username?.toLowerCase()
-  if (login && login !== body.email.toLowerCase()) rateLimit(event, 'login-email', 10, 15 * 60_000, login)
+  // mailbox. The login name is what the password is tried against, whatever
+  // address is beside it. Only wrong passwords count (see rate-limit.ts)
+  const logins = [body.email, ...(body.username ? [body.username.toLowerCase()] : [])]
+  checkFailures(event, logins)
 
   const config = mailConfig()
   // With allowed domains set, those domains' own servers are the only ones:
@@ -98,6 +97,7 @@ export default defineEventHandler(async (event): Promise<SessionAccount> => {
 
   let account: AccountSettings | undefined
   let failure: unknown
+  const attempt = startAttempt(event, logins)
   for (const option of options) {
     try {
       const trying: AccountSettings = JSON.parse(JSON.stringify({ ...base, ...option }))
@@ -110,6 +110,10 @@ export default defineEventHandler(async (event): Promise<SessionAccount> => {
       failure = error
     }
   }
+  // Only a refused password counts towards the limit, not a server that's down
+  if (account) attempt.succeeded()
+  else if ((failure as { data?: { auth?: boolean } })?.data?.auth) attempt.failed()
+  else attempt.release()
   // Every option failed: the last one's error (IMAP's, when JMAP went first) says why
   if (!account) throw failure
   // Whose stored data this is follows the login the password was checked for,
