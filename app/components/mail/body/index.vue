@@ -37,10 +37,12 @@ function token(name: string, fallback: string) {
 }
 
 // The frame's own policy is what keeps remote content out until the reader
-// asks for it: no scripts, no connections, images only from the message itself
+// asks for it: no scripts, no connections, images only from the message itself.
+// Not 'self': the frame shares the app's origin, so an image at "/api/..."
+// would be a request to this app on the reader's behalf
 const policy = computed(() => {
   const remote = props.remote ? ' https: http:' : ''
-  return `default-src 'none'; img-src 'self' data: cid:${remote}; style-src 'unsafe-inline'; font-src data:${remote}; media-src 'none'; form-action 'none'`
+  return `default-src 'none'; img-src data: cid:${remote}; style-src 'unsafe-inline'; font-src data:${remote}; media-src 'none'; form-action 'none'`
 })
 
 const srcdoc = computed(() => `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy.value}"><meta charset="utf-8"><base target="_blank">

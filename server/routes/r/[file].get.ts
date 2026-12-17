@@ -6,7 +6,10 @@ import { defineEventHandler, getRequestHeader, getRequestIP, getRouterParam } fr
 export default defineEventHandler(async (event) => {
   const file = getRouterParam(event, 'file') ?? ''
   const token = /^([\w-]{16,40})\.gif$/.exec(file)?.[1]
-  if (token) {
+  // Loaded by this app itself: a reply quoting a tracked message, read here with
+  // images on. That's the sender looking, not the recipient opening it
+  const ownApp = getRequestHeader(event, 'sec-fetch-site') === 'same-origin'
+  if (token && !ownApp) {
     const ip = getRequestIP(event, { xForwardedFor: true }) ?? ''
     await recordOpen(token, ip, getRequestHeader(event, 'user-agent') ?? '').catch(() => {})
   }

@@ -42,7 +42,9 @@ const _useMessageCache = () => {
         // A copy kept from an earlier visit: the server hasn't marked it read this time
         if (stored) return { message: stored, marked: false }
         const message = await $fetch<MessageDetail>(`/api/messages/${encodeURIComponent(id)}`, {
-          query: { folder, images: images ? 1 : undefined, peek: peek ? 1 : undefined }
+          query: { folder, images: images ? 1 : undefined, peek: peek ? 1 : undefined },
+          // Only the app can send this header, so a GET from elsewhere never marks it read
+          headers: peek ? undefined : { 'X-Mark-Read': '1' }
         })
         if (!images) writeCache(email, 'message', storedKey(folder, id), message)
         return { message, marked: !peek }
