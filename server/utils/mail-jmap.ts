@@ -188,9 +188,9 @@ function sameName(list: JmapMailbox[], parentId: string | null, name: string, ex
  * Checks the session, the password (or token: whichever it turns out to be)
  * and the API URL; used before a session cookie is made
  */
-export async function verifyJmap(account: AccountSettings): Promise<{ submission: boolean, auth: 'basic' | 'bearer' }> {
+export async function verifyJmap(account: AccountSettings): Promise<{ submission: boolean, auth: 'basic' | 'bearer', username?: string }> {
   const { auth, session } = await jmapSignIn(account, context(account).fetch)
-  return { submission: session.submission, auth }
+  return { submission: session.submission, auth, username: session.username }
 }
 
 /** Whether this account sends through the JMAP server instead of SMTP */

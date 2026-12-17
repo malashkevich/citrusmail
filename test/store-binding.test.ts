@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { jmapBoundIncoming } from '../server/utils/jmap'
-import { storeId } from '../server/utils/store'
+import { accountIdentity, loginIdentity, storeId } from '../server/utils/store'
 
 const account = (incoming: AccountSettings['incoming']): AccountSettings =>
   ({ email: 'victim@example.com', password: 'x', incoming, outgoing: { host: 'smtp.example.com', port: 587, security: 'starttls' } })
@@ -32,5 +32,31 @@ describe('stored data follows the server signed in to', () => {
     expect(storeId(victim)).toBe(storeId(account({ ...victim.incoming })))
     const jmap = { protocol: 'jmap' as const, host: 'api.fastmail.com', port: 443, security: 'tls' as const, url: 'https://api.fastmail.com/jmap/session' }
     expect(storeId(account(jmap))).toBe(storeId(account({ protocol: 'imap', host: 'api.fastmail.com', port: 993, security: 'tls' })))
+  })
+})
+
+// The password is checked for the login name, so that's whose data it is, never the address beside it
+describe('stored data follows the login the password was checked for', () => {
+  const ceo = victim
+  const as = (username: string | undefined, identity?: string): AccountSettings => ({ ...ceo, username, identity })
+
+  it('never gives someone else\'s login the address\'s data', () => {
+    const mallory = as('mallory')
+    expect(storeId(mallory)).not.toBe(storeId(ceo))
+    expect(storeId(as('mallory', loginIdentity(ceo.email, 'mallory')))).not.toBe(storeId(ceo))
+    expect(storeId(as('Mallory'))).toBe(storeId(mallory))
+  })
+
+  it('keeps the address\'s data when the login is the address or discovery\'s name for it', () => {
+    expect(storeId(as(ceo.email.toUpperCase()))).toBe(storeId(ceo))
+    expect(storeId(as(undefined, ceo.email))).toBe(storeId(ceo))
+    expect(loginIdentity(ceo.email, 'Victim', 'victim')).toBe(ceo.email)
+    expect(storeId(as('victim', loginIdentity(ceo.email, 'victim', 'victim')))).toBe(storeId(ceo))
+  })
+
+  it('takes the identity sign-in set over the login name kept beside it', () => {
+    expect(accountIdentity(as('mallory', 'victim@example.com'))).toBe('victim@example.com')
+    expect(accountIdentity(as('mallory'))).toBe('mallory')
+    expect(loginIdentity(' Victim@Example.com ', '')).toBe('victim@example.com')
   })
 })

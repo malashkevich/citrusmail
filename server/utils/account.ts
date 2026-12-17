@@ -20,7 +20,8 @@ export async function requireAccount(event: RequestEvent): Promise<AccountSettin
 /**
  * Logs in to the incoming and outgoing servers and logs out: the check before
  * a session is created. Returns the account as it signed in: for JMAP, with
- * the way the password went (as a password or as an API token)
+ * the way the password went (as a password or as an API token), and for
+ * an API token whose it is (`identity`)
  */
 export async function verifyAccount(account: AccountSettings): Promise<AccountSettings> {
   const { protocol } = account.incoming
@@ -39,7 +40,12 @@ export async function verifyAccount(account: AccountSettings): Promise<AccountSe
   ]
   if (!failures[0] && !failures[1]) {
     if (!jmap) return account
-    return { ...account, incoming: { ...account.incoming, auth: (await jmap).auth } }
+    const { auth, username } = await jmap
+    const incoming = { ...account.incoming, auth }
+    // An API token was checked for no login name: the server's word on who
+    // it belongs to decides whose data this is, never the address typed
+    if (auth === 'bearer' && account.identity === undefined) return { ...account, incoming, identity: loginIdentity(account.email, username) }
+    return { ...account, incoming }
   }
   // The same wrong password usually fails both sides: say it once
   const messages = [...new Set(failures.filter(f => f).map(f => f!.message))]
@@ -172,6 +178,25 @@ export function assertAllowedDomain(email: string) {
   if (allowedDomains.length && !allowedDomains.includes(domain)) {
     throw createError({ status: 400, message: `Only ${allowedDomains.map(d => `@${d}`).join(', ')} addresses can sign in here.` })
   }
+}
+
+/**
+ * The identity a mailbox signed in before there was one would get signing in
+ * now (see loginIdentity in store.ts), or undefined when that can't be told
+ * yet (discovery or the JMAP server didn't answer): asked again next time
+ */
+export async function identityFor(account: AccountSettings): Promise<string | undefined> {
+  if (account.identity !== undefined) return account.identity
+  // An API token names no login: only the server knows whose it is
+  if (account.incoming.protocol === 'jmap' && account.incoming.auth === 'bearer') {
+    const signedIn = await verifyJmap(account).catch(() => undefined)
+    return signedIn && loginIdentity(account.email, signedIn.username)
+  }
+  const login = account.username?.trim().toLowerCase()
+  if (!login || login === account.email.toLowerCase() || account.oauth) return loginIdentity(account.email)
+  const found = await discoverAccount(account.email).catch(() => undefined)
+  if (!found || found.source === 'none') return undefined
+  return loginIdentity(account.email, login, found.username)
 }
 
 /** Discovery with the company presets layered on top */

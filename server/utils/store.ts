@@ -2,13 +2,39 @@ import { createHash } from 'node:crypto'
 
 /**
  * The few things CitrusMail remembers per account (signature, rules, sender
- * lists, the background picture), keyed by address and server so a password
- * change keeps them. They stay on this device: nothing is kept in the
+ * lists, the background picture), keyed by who signed in (see loginIdentity)
+ * and server so a password change keeps them. They stay on this device: nothing is kept in the
  * mailbox (see sync.ts for why the old settings folder was retired)
  */
 /** The folder an account's files live under, also kept by a tracking image to find its way back */
 export function storeId(account: AccountSettings) {
-  return createHash('sha256').update(`${account.email.toLowerCase()}\0${signedInHost(account.incoming).toLowerCase()}`).digest('hex').slice(0, 32)
+  return createHash('sha256').update(`${accountIdentity(account)}\0${signedInHost(account.incoming).toLowerCase()}`).digest('hex').slice(0, 32)
+}
+
+/**
+ * Who signed in, for what's stored. The address typed beside a login name
+ * proves nothing: the password is only checked for the login, so
+ * ceo@company.com with mallory's login and password must never open the
+ * CEO's data. The address counts when it's the login itself (no login name,
+ * the same one, or the one discovery gives that address); otherwise the
+ * login is whose data it is. Data filed under the address before this rule
+ * isn't moved to the login: nothing tells its owner from someone who typed
+ * that address beside their own login
+ */
+export function loginIdentity(email: string, login?: string, discovered?: string): string {
+  const address = email.trim().toLowerCase()
+  const name = login?.trim().toLowerCase()
+  if (!name || name === address || name === discovered?.trim().toLowerCase()) return address
+  return name
+}
+
+/**
+ * The identity sign-in set. A session from before there was one gets the
+ * same rule without discovery; the session plugin (identity-backfill.ts)
+ * fills in the real one the next time the app loads
+ */
+export function accountIdentity(account: AccountSettings): string {
+  return account.identity ?? loginIdentity(account.email, account.username)
 }
 
 /**

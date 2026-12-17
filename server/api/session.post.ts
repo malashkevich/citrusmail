@@ -112,6 +112,10 @@ export default defineEventHandler(async (event): Promise<SessionAccount> => {
   }
   // Every option failed: the last one's error (IMAP's, when JMAP went first) says why
   if (!account) throw failure
+  // Whose stored data this is follows the login the password was checked for,
+  // not the address typed beside it. An API token's owner was already set
+  // from the server's word (verifyAccount)
+  account.identity ??= loginIdentity(body.email, body.username, found?.username)
 
   // Adding a mailbox keeps the others; signing in to one already here refreshes it
   const existing = body.add ? await sessionAccounts(event) : []

@@ -35,7 +35,10 @@ async function saveSwitched(event: RequestEvent, switched: AccountSettings[]) {
   const byEmail = new Map(switched.map(item => [item.email.toLowerCase(), item]))
   const accounts = await sessionAccounts(event)
   await saveSessionAccounts(event, accounts.map(item => byEmail.get(item.email.toLowerCase()) ?? item))
-  await Promise.all(switched.map(item => updatePushAccount(item).catch(() => {})))
+  await Promise.all(accounts.map((item) => {
+    const next = byEmail.get(item.email.toLowerCase())
+    return next && updatePushAccount(item, next).catch(() => {})
+  }))
 }
 
 /** Where an IMAP mailbox's server answers JMAP, found the way sign-in finds it */
@@ -54,7 +57,8 @@ async function tryJmap(account: AccountSettings): Promise<AccountSettings | unde
     nextUpgrade.set(accountKey(account), Date.now() + NONE_AFTER)
     return undefined
   }
-  const next: AccountSettings = { ...account, incoming: jmap, imapFallback: account.incoming }
+  // Whose data it is was settled at sign-in: moving to JMAP keeps it
+  const next: AccountSettings = { ...account, incoming: jmap, imapFallback: account.incoming, identity: accountIdentity(account) }
   const signedIn = await verifyAccount(next)
   return { ...signedIn, imapFallback: account.incoming }
 }

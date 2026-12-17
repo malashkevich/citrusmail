@@ -48,28 +48,35 @@ export async function removePush(endpoint: string) {
   await useStorage('citrusmail').removeItem(subKey(endpoint))
 }
 
-/** A mailbox that moved between JMAP and IMAP: push reads it the new way, its cursors start over */
-export async function updatePushAccount(account: AccountSettings) {
+/**
+ * A mailbox that moved between JMAP and IMAP: push reads it the new way, its
+ * cursors start over. Matched by whose data it is (storeId), not the address:
+ * anyone can type an address beside their own login
+ */
+export async function updatePushAccount(previous: AccountSettings, account: AccountSettings) {
   const storage = useStorage('citrusmail')
+  const id = storeId(previous)
   const email = account.email.toLowerCase()
   for (const key of await storage.getKeys(PREFIX)) {
     const stored = await storage.getItem<StoredPush>(key)
     if (!stored) continue
     const accounts = await unsealValue<AccountSettings[]>(stored.accounts).catch(() => [])
-    if (!accounts.some(item => item.email.toLowerCase() === email)) continue
+    if (!accounts.some(item => storeId(item) === id)) continue
+    // Cursors are per address: a subscription holds one browser's mailboxes, one per address
     const cursors = Object.fromEntries(Object.entries(stored.cursors).filter(([mailbox]) => mailbox !== email))
-    await storage.setItem(key, { ...stored, cursors, accounts: await sealValue(accounts.map(item => item.email.toLowerCase() === email ? account : item)) })
+    await storage.setItem(key, { ...stored, cursors, accounts: await sealValue(accounts.map(item => storeId(item) === id ? account : item)) })
   }
 }
 
-/** Signing out of a mailbox stops push for it on every browser */
-export async function forgetPushFor(email: string) {
+/** Signing out of a mailbox stops push for it on every browser, for that sign-in only (storeId) */
+export async function forgetPushFor(account: AccountSettings) {
   const storage = useStorage('citrusmail')
+  const id = storeId(account)
   for (const key of await storage.getKeys(PREFIX)) {
     const stored = await storage.getItem<StoredPush>(key)
     if (!stored) continue
     const accounts = await unsealValue<AccountSettings[]>(stored.accounts).catch(() => [])
-    const left = accounts.filter(account => account.email.toLowerCase() !== email.toLowerCase())
+    const left = accounts.filter(item => storeId(item) !== id)
     if (!left.length) await storage.removeItem(key)
     else if (left.length !== accounts.length) await storage.setItem(key, { ...stored, accounts: await sealValue(left) })
   }

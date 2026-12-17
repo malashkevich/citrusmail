@@ -30,6 +30,8 @@ export interface JmapSession {
   /** The server can send mail itself (EmailSubmission) */
   submission: boolean
   state?: string
+  /** Who the server says signed in: the only word on whose an API token is */
+  username?: string
 }
 
 export interface JmapContext {
@@ -101,6 +103,7 @@ export function parseJmapSession(json: unknown, base: string): JmapSession {
     downloadUrl?: string
     uploadUrl?: string
     state?: string
+    username?: unknown
     capabilities?: Record<string, unknown>
     primaryAccounts?: Record<string, string>
     accounts?: Record<string, { accountCapabilities?: Record<string, unknown> }>
@@ -124,7 +127,8 @@ export function parseJmapSession(json: unknown, base: string): JmapSession {
     uploadUrl: resolve(raw.uploadUrl),
     accountId,
     submission: Boolean(raw.capabilities[JMAP_SUBMISSION] && capabilities[JMAP_SUBMISSION]),
-    state: raw.state
+    state: raw.state,
+    username: typeof raw.username === 'string' && raw.username.trim() ? raw.username.trim() : undefined
   }
 }
 

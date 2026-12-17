@@ -51,6 +51,13 @@ export interface AccountSettings {
   name?: string
   /** Login name when it differs from the email address */
   username?: string
+  /**
+   * Whose data on this server the mailbox gets (settings, rules, scheduled
+   * mail, tracking): the address, or the login the password was checked for
+   * when that's a different name. Set by the server at sign-in, never taken
+   * from a request (server/utils/store.ts)
+   */
+  identity?: string
   /** Empty for a mailbox signed in with OAuth (see `oauth`) */
   password: string
   /** Set for a mailbox signed in with Microsoft or Google: the tokens, kept fresh by requireAccount() */

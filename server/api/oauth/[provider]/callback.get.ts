@@ -49,6 +49,8 @@ export default defineEventHandler(async (event) => {
   const account: AccountSettings = {
     email,
     username: email,
+    // The provider vouched for this address itself (oauth.ts)
+    identity: email,
     password: '',
     oauth,
     incoming: config.incoming ?? imap,
