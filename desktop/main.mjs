@@ -2,7 +2,7 @@
 // runs inside this process on a local port, and one window shows it. Mail
 // passwords still live only in the sealed session cookie, now in this app's
 // own browser profile, and settings land in the app's data folder
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, safeStorage, session, shell } from 'electron'
 import updater from 'electron-updater'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -83,9 +83,24 @@ app.userAgentFallback = app.userAgentFallback.split(' ')
 app.setName(appName)
 if (!app.requestSingleInstanceLock()) app.quit()
 
-// The port is kept between launches: the session cookie and the saved
+// The system keychain (Keychain on a Mac, DPAPI on Windows, the Secret Service
+// or KWallet on Linux) locks the app secret to this user on this computer.
+// Linux without a keyring falls back to a fixed key anyone can read, which
+// protects nothing, so there the secret stays as it was. Only works once the
+// app is ready
+function canSeal() {
+  if (!safeStorage.isEncryptionAvailable()) return false
+  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text') return false
+  return true
+}
+
+// The app secret seals the session cookie, which holds the mail passwords, and
+// is half the key to scheduled mail and push subscriptions (server/utils/vault.ts).
+// Kept in plain text beside the cookies, a copy of the data folder would open
+// all of it, so it's kept encrypted by the system instead.
+// The port is kept between launches too: the session cookie and the saved
 // appearance belong to the origin, so a new port would sign you out
-function loadConfig() {
+async function loadConfig() {
   const file = join(app.getPath('userData'), 'desktop.json')
   let config = {}
   try {
@@ -93,8 +108,42 @@ function loadConfig() {
   } catch {
     // First launch: nothing saved yet
   }
-  config.sessionPassword ||= randomBytes(32).toString('hex')
-  return { config, save: () => writeFileSync(file, JSON.stringify(config, null, 2), { mode: 0o600 }) }
+
+  const sealed = canSeal()
+  if (!sealed) console.warn(`${appName}: no system keychain to encrypt the app secret with, so it is stored unencrypted in ${file}`)
+
+  let secret = config.sessionPassword
+  if (config.sessionPasswordEnc) {
+    try {
+      secret = safeStorage.decryptString(Buffer.from(config.sessionPasswordEnc, 'base64'))
+    } catch {
+      // Another user or computer, a reinstalled system or a reset keychain:
+      // the old secret is gone for good. Quitting leaves everything as it is,
+      // in case the keychain was only locked
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        message: `${appName} can't unlock its saved data`,
+        detail: 'The system keychain no longer has the key it was locked with. This happens after copying the app\'s data to another computer or user, reinstalling the system or resetting the keychain.\n\n'
+          + 'If you continue, you\'ll need to sign in to your mail accounts again, and messages scheduled to send later and new-mail notifications set up on other devices are lost.',
+        buttons: ['Continue', 'Quit'],
+        defaultId: 0,
+        cancelId: 1
+      })
+      if (response === 1) return undefined
+      secret = undefined
+    }
+  }
+  secret ||= randomBytes(32).toString('hex')
+
+  // Kept apart from config, so the secret is never written out by accident
+  const save = () => {
+    delete config.sessionPassword
+    delete config.sessionPasswordEnc
+    if (sealed) config.sessionPasswordEnc = safeStorage.encryptString(secret).toString('base64')
+    else config.sessionPassword = secret
+    writeFileSync(file, JSON.stringify(config, null, 2), { mode: 0o600 })
+  }
+  return { config, secret, save }
 }
 
 function isFree(port) {
@@ -118,7 +167,11 @@ function anyPort() {
 async function startServer() {
   const data = app.getPath('userData')
   mkdirSync(data, { recursive: true })
-  const { config, save } = loadConfig()
+  // An existing plain-text secret is encrypted on the next save, the same
+  // value, so sessions and saved data keep working
+  const loaded = await loadConfig()
+  if (!loaded) return undefined
+  const { config, secret, save } = loaded
   let port = config.port ?? DEFAULT_PORT
   if (!(await isFree(port))) port = await anyPort()
   config.port = port
@@ -128,7 +181,7 @@ async function startServer() {
   process.chdir(data)
   process.env.NITRO_HOST = '127.0.0.1'
   process.env.NITRO_PORT = String(port)
-  process.env.NUXT_APP_SECRET = config.sessionPassword
+  process.env.NUXT_APP_SECRET = secret
   // Mail servers on this Mac or your network are fine here (Proton Mail Bridge)
   process.env.CITRUSMAIL_DESKTOP = '1'
   // Only this app's window knows this, so nothing else on the Mac can use the server
@@ -326,7 +379,9 @@ app.on('web-contents-created', (_event, contents) => {
 })
 
 app.whenReady().then(async () => {
+  // safeStorage needs the app ready, so the server starts here, not before
   origin = await startServer()
+  if (!origin) return app.quit()
   lockDownSession()
   openWindow()
   startUpdates()
