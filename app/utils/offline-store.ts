@@ -4,7 +4,8 @@
  * calendars and their events, contacts and the messages read lately.
  *
  * Entries belong to one mailbox and one kind, and each kind keeps only its
- * newest few (see LIMITS). Signing out of a mailbox forgets its entries.
+ * newest few (see LIMITS). Signing out of a mailbox forgets its entries,
+ * and nothing is kept longer than a session lasts.
  * Every call fails quietly: storage can be off (a private window, blocked
  * site data) and the app then simply works from the server as before
  */
@@ -26,6 +27,15 @@ const LIMITS: Record<CacheKind, number> = {
   books: 1,
   message: 300
 }
+
+/**
+ * How long anything is kept: as long as a session (nuxt.config.ts), so mail
+ * from a browser left signed out doesn't stay readable in it for good
+ */
+export const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000
+
+/** Saved before CACHE_MAX_AGE ago, or at an unknown time: too old to show */
+export const isCacheFresh = (at: unknown, now = Date.now()) => typeof at === 'number' && now - at < CACHE_MAX_AGE
 
 /** Bigger entries (in characters) aren't kept: fetched again when needed */
 const MAX_ENTRY = 2_000_000
@@ -80,7 +90,12 @@ export async function readCache<T>(account: string | undefined, kind: CacheKind,
   try {
     const db = await database()
     if (!db) return undefined
-    const entry = await done(db.transaction(STORE).objectStore(STORE).get(idOf(account, kind, key))) as Entry<T> | undefined
+    const id = idOf(account, kind, key)
+    const entry = await done(db.transaction(STORE).objectStore(STORE).get(id)) as Entry<T> | undefined
+    if (entry && !isCacheFresh(entry.at)) {
+      await done(db.transaction(STORE, 'readwrite').objectStore(STORE).delete(id))
+      return undefined
+    }
     return entry?.data
   } catch {
     return undefined
@@ -140,6 +155,7 @@ export async function dropCache(account: string | undefined, kind: CacheKind, ke
 
 /** Forgets everything kept for a mailbox: on signing out of it */
 export async function forgetAccount(account: string): Promise<void> {
+  forgetLists([account])
   try {
     const db = await database()
     if (!db) return
@@ -153,15 +169,64 @@ export async function forgetAccount(account: string): Promise<void> {
 
 /** Forgets everything kept in this browser: on signing out of every mailbox */
 export async function forgetAll(): Promise<void> {
-  try {
-    localStorage.removeItem('citrusmail-list-cache')
-  } catch {
-    // Storage off
-  }
+  saveLists(null)
   try {
     const db = await database()
     if (db) await done(db.transaction(STORE, 'readwrite').objectStore(STORE).clear())
   } catch {
     // Nothing to forget
+  }
+}
+
+/* Message lists ------------------------------------------------------ */
+// The last page seen of each folder (useMail) lives in localStorage, keyed
+// by a JSON array that starts with the mailbox's address
+
+export const LIST_CACHE = 'citrusmail-list-cache'
+
+/** The saved pages, without those of the given mailboxes and those too old to show */
+export function pruneLists<T>(lists: Record<string, T>, emails: string[], now = Date.now()): Record<string, T> {
+  const dropped = new Set(emails.map(email => email.toLowerCase()))
+  return Object.fromEntries(Object.entries(lists).filter(([key, value]) => {
+    const email = String(readKey(key)[0] ?? '').toLowerCase()
+    return !dropped.has(email) && isCacheFresh((value as { at?: unknown } | undefined)?.at, now)
+  }))
+}
+
+/** Forgets the saved pages of these mailboxes (and any too old to show) */
+export function forgetLists(emails: string[]) {
+  let lists: Record<string, unknown>
+  try {
+    lists = JSON.parse(localStorage.getItem(LIST_CACHE) ?? '{}') as Record<string, unknown>
+  } catch {
+    lists = {}
+  }
+  const kept = pruneLists(lists ?? {}, emails)
+  if (Object.keys(kept).length !== Object.keys(lists ?? {}).length) saveLists(kept)
+}
+
+/**
+ * Writes the saved pages, or removes them all (null). useMail holds them in
+ * a useLocalStorage ref that would write its copy back with the next page
+ * it saves: the same 'storage' event useLocalStorage sends brings it up to date
+ */
+function saveLists(lists: Record<string, unknown> | null) {
+  try {
+    const before = localStorage.getItem(LIST_CACHE)
+    const after = lists ? JSON.stringify(lists) : null
+    if (after === null) localStorage.removeItem(LIST_CACHE)
+    else localStorage.setItem(LIST_CACHE, after)
+    window.dispatchEvent(new StorageEvent('storage', { key: LIST_CACHE, oldValue: before, newValue: after, storageArea: localStorage }))
+  } catch {
+    // Storage off
+  }
+}
+
+function readKey(key: string): unknown[] {
+  try {
+    const value = JSON.parse(key)
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
   }
 }

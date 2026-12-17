@@ -6,7 +6,7 @@ export async function requireAccount(event: RequestEvent): Promise<AccountSettin
   const session = await getUserSession(event)
   const account = session.secure?.account
   if (!account) {
-    throw createError({ status: 401, message: 'Please sign in.' })
+    throw createError({ status: 401, message: 'Please sign in.', data: { session: false } })
   }
   if (!account.oauth) return account
   // An OAuth mailbox: a token about to expire is renewed and the cookie

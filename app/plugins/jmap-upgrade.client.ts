@@ -6,7 +6,6 @@
 // Message ids differ between the two, so a mailbox that changed has its
 // saved message lists dropped: they'd name messages by ids that no longer exist
 const SEEN = 'citrusmail-mailbox-protocols'
-const LISTS = 'citrusmail-list-cache'
 
 export default defineNuxtPlugin({
   name: 'jmap-upgrade',
@@ -42,23 +41,6 @@ function forgetChanged(mailboxes: MailboxSummary[]) {
     if (seen[key] !== protocol) updated = true
     seen[key] = protocol
   }
-  if (changed.size) {
-    // Saved pages are keyed by a JSON array that starts with the address
-    const lists = readJson<Record<string, unknown>>(LISTS, {})
-    const kept = Object.fromEntries(Object.entries(lists).filter(([key]) => {
-      const email = String(readKey(key)[0] ?? '').toLowerCase()
-      return !changed.has(email)
-    }))
-    localStorage.setItem(LISTS, JSON.stringify(kept))
-  }
+  if (changed.size) forgetLists([...changed])
   if (updated) localStorage.setItem(SEEN, JSON.stringify(seen))
-}
-
-function readKey(key: string): unknown[] {
-  try {
-    const value = JSON.parse(key)
-    return Array.isArray(value) ? value : []
-  } catch {
-    return []
-  }
 }

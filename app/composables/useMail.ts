@@ -41,8 +41,14 @@ const _useMail = () => {
   // asked again: on a slow mail server that's the difference between an
   // instant folder and seconds of skeletons
   const { account: shellAccount } = useShell()
-  const listCache = useLocalStorage<Record<string, { at: number, page: MessagePage }>>('citrusmail-list-cache', {})
+  // Signing out clears it through offline-store (forgetLists, forgetAll)
+  const listCache = useLocalStorage<Record<string, { at: number, page: MessagePage }>>(LIST_CACHE, {})
   const cacheKey = () => JSON.stringify([shellAccount.value?.email, listQuery(), query.value || ''])
+  /** A saved page, unless it's older than a session lasts */
+  function savedPage(key: string) {
+    const saved = listCache.value[key]
+    return saved && isCacheFresh(saved.at) ? saved.page : undefined
+  }
   function cachePage(page: MessagePage) {
     const entries = Object.entries({ ...listCache.value, [cacheKey()]: { at: Date.now(), page: { ...page, messages: page.messages.slice(0, 50) } } })
     listCache.value = Object.fromEntries(entries.sort((a, b) => b[1].at - a[1].at).slice(0, 10))
@@ -116,7 +122,7 @@ const _useMail = () => {
     if (!route.path.startsWith('/mail') || ai.value.on || filtering.value) return
     if (!text.trim()) {
       // Cleared: the folder as it was, straight away
-      const page = before?.trim() ? listCache.value[JSON.stringify([shellAccount.value?.email, listQuery(), ''])]?.page : undefined
+      const page = before?.trim() ? savedPage(JSON.stringify([shellAccount.value?.email, listQuery(), ''])) : undefined
       if (page) messages.value = page.messages.filter(staying)
       return
     }
@@ -130,7 +136,7 @@ const _useMail = () => {
     if (!reset && (!cursor.value || status.value !== 'idle')) return
 
     const current = ++generation
-    const cached = reset ? listCache.value[cacheKey()]?.page : undefined
+    const cached = reset ? savedPage(cacheKey()) : undefined
     const quick = reset && !cached ? instantMatches() : undefined
     if (cached) {
       messages.value = cached.messages.filter(staying)
