@@ -32,7 +32,11 @@ export default defineEventHandler(async (event): Promise<CalendarEvent[]> => {
     const objects = await dav.client.fetchCalendarObjects({
       calendar,
       timeRange,
-      urlFilter: url => !url.endsWith('/')
+      urlFilter: url => !url.endsWith('/'),
+      // One query that returns the events with their data. The default lists
+      // them, then fetches them in a multiget, which Google answers with a 404
+      // for some of them, and tsdav then drops the whole calendar
+      useMultiGet: false
     })
 
     return objects.flatMap((object) => {
